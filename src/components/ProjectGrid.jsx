@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { projectCards } from '../data/site.js'
 import LoadingCircle from './LoadingCircle.jsx'
+import useFallIn from './useFallIn.js'
 
 const VISIBLE_COUNT = 8
 
@@ -47,6 +48,7 @@ function arrowCellClass(count) {
 }
 
 function ProjectGrid() {
+  const fallIn = useFallIn()
   const [expanded, setExpanded] = useState(false)
   const [pending, setPending] = useState(() => new Set(projectCards.slice(0, VISIBLE_COUNT).map((project) => project.id)))
   const visible = expanded ? projectCards : projectCards.slice(0, VISIBLE_COUNT)
@@ -85,10 +87,14 @@ function ProjectGrid() {
       <h2 className="mb-8 text-xs font-semibold tracking-[0.2em] text-neutral-500">PROJECTS</h2>
       <div className="grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2 xl:grid-cols-4">
         {visible.map((project) => (
-          <ProjectCard key={project.id} project={project} onReady={markReady} />
+          <div key={project.id} ref={fallIn}>
+            <div>
+              <ProjectCard project={project} onReady={markReady} />
+            </div>
+          </div>
         ))}
         {expanded && (
-          <div className={arrowCellClass(visible.length)}>
+          <div ref={fallIn} className={arrowCellClass(visible.length)}>
             <a href={`#/project/${projectCards[0].id}`} className="inline-flex items-center gap-3 text-xs font-semibold tracking-[0.16em] hover:text-[#ff6608]">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
                 <path d="M5 12h14M13 6l6 6-6 6" />
