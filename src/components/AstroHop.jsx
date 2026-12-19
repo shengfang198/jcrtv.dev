@@ -4,7 +4,8 @@ import { drawLava, drawMarsGround, drawMarsSky } from './marsScene.js'
 // A small pixel runner on Mars. The astronaut sprints forward on its own; a
 // click, a tap or Space jumps. Land on enemies, collect stars, stay out of the
 // lava, and grab power-ups. The further the run goes, the harder it gets:
-// flying saucers and spiky crystal crabs join in, and new power-ups turn up.
+// squids, spiders, caterpillars, spiky crystal crabs and scorpions crawl in,
+// and new power-ups turn up.
 const HEIGHT = 256
 const PX = 3 // screen px per art pixel
 const TILE = 24
@@ -33,28 +34,44 @@ const STAR_POINTS = 10
 const FLOAT_Y = TIERS[2] - 60 // where the astronaut's feet hover while floating
 const FLOAT_LIFT = 260 // a click while floating rises this fast, to dodge
 const FLOAT_GRACE = 2 // a float that runs out over a pit lasts up to this much longer
-const DOUBLE_JUMP_WAIT = 3 // seconds the double jump takes to recharge
+const DOUBLE_JUMP_WAIT = 2 // seconds the double jump takes to recharge
 const DOUBLE_JUMP_SPEED = JUMP_SPEED * 0.8
 const LANDING_SOON = 30 // a click this close above the ground waits to jump on landing
 const MAGNET_RANGE = 220
 const SAFE_TIME = 1 // seconds the astronaut blinks, unhurt, after the shield breaks
 const POWER_WARNING = 0.8 // power-ups blink for this long before they end
+const GIANT_SCALE = 2 // how many times taller the astronaut grows
+const GIANT_GROW = 0.25 // seconds it takes to grow, and to shrink back
+const GIANT_STEP = 0.24 // seconds between the giant's thudding steps
+const SHOT_EVERY = 0.3 // seconds between blaster shots
+const SHOT_SPEED = 760
+const SHOT_LIFE = 0.75 // seconds a shot flies before it fizzles out
+const SHOT_W = 15
+const LAVA_GRACE = 3 // lava boots that run out over a pit last up to this much longer
 const HIGH_SCORE_KEY = 'astro-hop-best'
 
 // w, h: the hitbox. from: how far into the run (px) it starts to turn up.
 // stomp: whether landing on it defeats it. points: for defeating it.
+// speed: how fast it crawls at first; faster: how much quicker once the run is hardest.
 const ENEMIES = {
-  jelly: { w: 30, h: 21, from: 0, stomp: true, points: 5, color: '#8338ec' },
-  alien: { w: 24, h: 30, from: 0, stomp: true, points: 5, color: '#82e460' },
-  ufo: { w: 36, h: 18, from: 3000, stomp: true, points: 10, color: '#9fe8ff' },
-  crab: { w: 30, h: 18, from: 4200, stomp: false, points: 10, color: '#c86bff' }
+  jelly: { w: 30, h: 21, from: 0, stomp: true, points: 5, color: '#8338ec', speed: 30, faster: 26 },
+  alien: { w: 24, h: 30, from: 0, stomp: true, points: 5, color: '#82e460', speed: 38, faster: 34 },
+  squid: { w: 27, h: 24, from: 1200, stomp: true, points: 10, color: '#ff5d8f', speed: 32, faster: 26 },
+  spider: { w: 33, h: 18, from: 2200, stomp: true, points: 10, color: '#b388ff', speed: 52, faster: 40 },
+  caterpillar: { w: 42, h: 15, from: 3000, stomp: true, points: 10, color: '#2ec4b6', speed: 26, faster: 20 },
+  crab: { w: 30, h: 18, from: 4200, stomp: false, points: 10, color: '#c86bff', speed: 55, faster: 40 },
+  scorpion: { w: 36, h: 21, from: 5200, stomp: true, points: 15, color: '#ffb703', speed: 40, faster: 30 }
 }
 
 // time: seconds it lasts. from: how far into the run (px) it starts to turn up.
+// New kinds turn up in this order.
 const POWERS = {
   burger: { time: 3, from: 0, label: 'SMASH!', color: '#ffd23f', glow: '255,210,63' },
-  magnet: { time: 6, from: 2200, label: 'MAGNET!', color: '#ff4d6d', glow: '255,77,109' },
-  jetpack: { time: 3, from: 3400, label: 'FLOAT!', color: '#ffb703', glow: '255,183,3' },
+  giant: { time: 5, from: 1500, label: 'GIANT!', color: '#06d6a0', glow: '6,214,160' },
+  blaster: { time: 5, from: 2200, label: 'BLASTER!', color: '#ff3df0', glow: '255,61,240' },
+  magnet: { time: 6, from: 2800, label: 'MAGNET!', color: '#ff4d6d', glow: '255,77,109' },
+  boots: { time: 7, from: 3400, label: 'LAVA WALK!', color: '#ff8c42', glow: '255,140,66' },
+  jetpack: { time: 3, from: 4000, label: 'FLOAT!', color: '#ffb703', glow: '255,183,3' },
   shield: { time: 8, from: 4800, label: 'SHIELD!', color: '#3ef0ff', glow: '62,240,255' }
 }
 
@@ -128,13 +145,52 @@ const ITEM_ART = {
     'cCCCCCbbc',
     '.cCCbbbc.',
     '..ccccc..'
+  ],
+  // a bubbling growth potion
+  giant: [
+    '...ccc...',
+    '...ccc...',
+    '...gGg...',
+    '..gGwGg..',
+    '.gLLLLLg.',
+    'gLwLLlLLg',
+    'gLwLLLLlg',
+    'gLLlLLLLg',
+    '.gLLLLlg.',
+    '..ggggg..'
+  ],
+  // a ray gun, pointing ahead
+  blaster: [
+    '.ssss......',
+    'sSSSSsppp..',
+    'sSwSSSSSPPp',
+    'sSSSSsppp..',
+    '.ssDDs.....',
+    '...DDd.....',
+    '...DDd.....',
+    '....dd.....'
+  ],
+  // a moon boot with a glowing heat-proof sole
+  boots: [
+    '.sSSs....',
+    '.sSwSs...',
+    '.sSSSs...',
+    '.sSSSs...',
+    '.sSSSSSs.',
+    '.sSSSSSSs',
+    '.ddddddds',
+    'ooooooooo',
+    '.y.o.y.o.'
   ]
 }
 const ITEM_COLORS = {
   burger: { B: '#e8973f', b: '#b5651d', s: '#fff1c9', g: '#3fae3a', G: '#8fe06a', c: '#ffc233', m: '#6b3519' },
   magnet: { S: '#eef3f8', s: '#9aa6b5', R: '#ff4d6d', r: '#b5172f' },
   jetpack: { S: '#e6edf5', s: '#8a96a8', o: '#ff7a1a', y: '#ffd23f', d: '#4b5566' },
-  shield: { c: '#3ef0ff', C: '#a8f8ff', w: '#ffffff', b: '#5fd3e6' }
+  shield: { c: '#3ef0ff', C: '#a8f8ff', w: '#ffffff', b: '#5fd3e6' },
+  giant: { c: '#b5651d', g: '#7fc8d6', G: '#d8f6fb', w: '#ffffff', L: '#06d6a0', l: '#048a67' },
+  blaster: { s: '#8a96a8', S: '#e6edf5', w: '#ffffff', p: '#c41fb5', P: '#ff3df0', D: '#7a3df0', d: '#4b1fa0' },
+  boots: { s: '#8a96a8', S: '#e6edf5', w: '#ffffff', d: '#4b5566', o: '#ff7a1a', y: '#ffd23f' }
 }
 const itemSize = (kind) => [ITEM_ART[kind][0].length * PX, ITEM_ART[kind].length * PX]
 
@@ -187,21 +243,7 @@ const JELLY_COLORS = { S: '#8338ec', s: '#5a1fb0', w: '#ffffff', k: '#040404' }
 // While the astronaut is smashing, the jellies turn pale and blue.
 const SCARED_COLORS = { S: '#8fd8ff', s: '#3a86ff', w: '#ffffff', k: '#0d2b6b' }
 
-// A flying saucer with a little alien in the dome; its lights flash.
-const UFO = [
-  '.....cccc.....',
-  '....cCaaCc....',
-  '....cakkac....',
-  '..mmmmmmmmmm..',
-  '.mMMMMMMMMMMm.',
-  'mMlMMlMMlMMlMm',
-  '.mmmmmmmmmmmm.',
-  '....f....f....'
-]
-const UFO_COLORS = { c: '#7fd8f0', C: '#e0f8ff', a: '#82e460', k: '#040404', m: '#5b6475', M: '#b4bdcc', l: '#ffd23f', f: '#3ef0ff' }
-const UFO_BLINK = { ...UFO_COLORS, l: '#ff3b6b', f: '#1b6f8a' }
-
-// A rock crab with crystal spikes on its back: landing on it hurts.
+// The crawlers: two frames each, drawn facing left and turned around to walk right.
 const CRAB = [
   '...c....c...',
   '..cCc..cCc..',
@@ -211,10 +253,123 @@ const CRAB = [
   'rRRRRRRRRRRr',
   '.l.l....l.l.'
 ]
-const CRAB_STEP = [...CRAB.slice(0, 6), '..l.l..l.l..']
-const CRAB_COLORS = { c: '#b04dff', C: '#f0c2ff', r: '#4a2232', R: '#8a3d5c', k: '#ffe066', l: '#2a1018' }
+const CRAWLERS = {
+  // A Mars squid that shoves itself along on its tentacles, and squirts ink when stomped.
+  squid: {
+    frames: [
+      [
+        '.....m.....',
+        '....mMm....',
+        '...mMsMm...',
+        '..mMMMMMm..',
+        '..mMsMMMm..',
+        '.mMMMMMMMm.',
+        '.mwkMMMwkm.',
+        '..mMMMMMm..',
+        '.t.tTtTt.t.',
+        't..t.t.t..t'
+      ],
+      [
+        '...........',
+        '.....m.....',
+        '....mMm....',
+        '...mMsMm...',
+        '..mMMMMMm..',
+        '.mMsMMMMMm.',
+        '.mwkMMMwkm.',
+        '.mMMMMMMMm.',
+        'tTtTtTtTtTt',
+        't.........t'
+      ]
+    ],
+    colors: { m: '#a4136a', M: '#ff5d8f', s: '#ffb3c6', w: '#ffffff', k: '#1a0010', t: '#a4136a', T: '#ff5d8f' }
+  },
+  // A cave spider that darts, then freezes.
+  spider: {
+    frames: [
+      [
+        'L.L.......L.L',
+        '.L.L.aaa.L.L.',
+        '..LLaAAAaLL..',
+        'LLLLaAsAaLLLL',
+        '..LLaAAAaLL..',
+        '.L.LhrhrhL.L.',
+        'L..L.hhh.L..L'
+      ],
+      [
+        '.L.L.....L.L.',
+        'L..L.aaa.L..L',
+        '..LLaAAAaLL..',
+        'LLLLaAsAaLLLL',
+        '..LLaAAAaLL..',
+        'L..LhrhrhL..L',
+        '.L.L.hhh.L.L.'
+      ]
+    ],
+    colors: { a: '#5a189a', A: '#9d4edd', s: '#ffd23f', L: '#c77dff', h: '#7b2cbf', r: '#ff3b3b' }
+  },
+  // A caterpillar that inches along: stretched out, then humped up.
+  caterpillar: {
+    frames: [
+      [
+        '.y.y............',
+        '..y.y...........',
+        '.HHHH.bb.bb.bb..',
+        'HHwkHbBBbBBbBBb.',
+        'HHHHHBSBBSBBSBBb',
+        '.HHhbBBbBBbBBBbb',
+        '..l..l..l..l.l..'
+      ],
+      [
+        '.y.y.....bb.....',
+        '..y.y...bBBb....',
+        '.HHHH..bBSBBb...',
+        'HHwkH.bBb..bBbb.',
+        'HHHHHbBb....BSBb',
+        '.HHhbBb......Bbb',
+        '..l..l.......l..'
+      ]
+    ],
+    colors: { y: '#ffd23f', H: '#ff9f1c', h: '#c8650a', w: '#ffffff', k: '#040404', b: '#1a7f76', B: '#2ec4b6', S: '#ffd23f', l: '#3d2b1f' }
+  },
+  // A rock crab with crystal spikes on its back: landing on it hurts.
+  crab: {
+    frames: [CRAB, [...CRAB.slice(0, 6), '..l.l..l.l..']],
+    colors: { c: '#b04dff', C: '#f0c2ff', r: '#4a2232', R: '#8a3d5c', k: '#ffe066', l: '#2a1018' }
+  },
+  // A scorpion with its stinger raised; it charges when the astronaut comes close.
+  scorpion: {
+    frames: [
+      [
+        '.......tTTt...',
+        '......TTttTT..',
+        '......s....TT.',
+        '.....ss.....Tt',
+        '............Tt',
+        'Cc..........Tt',
+        '.CcbBBBBBBBTT.',
+        '.cBBbBBbBBbBb.',
+        '..bkBBBBBBBb..',
+        '..l.l.l.l.l...'
+      ],
+      [
+        '.......tTTt...',
+        '......TTttTT..',
+        '......s....TT.',
+        '.....ss.....Tt',
+        '............Tt',
+        '.Cc.........Tt',
+        'CcbbBBBBBBBTT.',
+        '.cBBbBBbBBbBb.',
+        '..bkBBBBBBBb..',
+        '...l.l.l.l.l..'
+      ]
+    ],
+    colors: { T: '#ffb703', t: '#b86e00', s: '#ff3b0a', c: '#b86e00', C: '#ffd23f', B: '#ffb703', b: '#b86e00', k: '#040404', l: '#5a3200' }
+  }
+}
 
-// The saucer pilot on foot: a little green alien in a purple suit. It waddles,
+// A little green alien in a purple suit. It waddles,
 // swinging its arms and legs out, and goes flat when stomped.
 const ALIEN_HEAD = [
   '..y....y..',
@@ -301,21 +456,44 @@ function silhouette(image, color) {
   return canvas
 }
 
-// Jellies hop along: up in the air for part of each beat, then squashed flat on landing.
-function jellyHop(enemy, time) {
-  const phase = (time * 1.8 + enemy.seed) % 1
-  return { phase, lift: phase < 0.45 ? Math.sin((phase / 0.45) * Math.PI) * 12 : 0 }
+// How an enemy moves right now: pace scales its speed, frame picks its art,
+// and lift raises it off the ground.
+function pose(enemy, time) {
+  const beat = (rate) => (time * rate + enemy.seed) % 1
+  const legs = (rate) => Math.floor(time * rate + enemy.seed * 10) % 2
+  switch (enemy.kind) {
+    case 'jelly': {
+      // Hops along: up in the air for part of each beat, then squashed flat on landing.
+      const phase = beat(1.8)
+      const up = phase < 0.45
+      return { pace: up ? 1.8 : 0.15, lift: up ? Math.sin((phase / 0.45) * Math.PI) * 12 : 0, frame: !up && phase < 0.62 ? 1 : 0 }
+    }
+    case 'alien':
+      // waddles faster the quicker it walks
+      return { pace: 1, lift: 0, frame: legs(4 + enemy.speed / 12) }
+    case 'squid': {
+      const push = beat(1.5) < 0.3
+      return { pace: push ? 2.6 : 0.35, lift: 0, frame: push ? 1 : 0 }
+    }
+    case 'spider': {
+      const dart = beat(0.8) < 0.55
+      return { pace: dart ? 1.7 : 0, lift: 0, frame: dart ? legs(14) : 0 }
+    }
+    case 'caterpillar': {
+      const stretch = beat(1.3) < 0.5
+      return { pace: stretch ? 1.7 : 0.25, lift: 0, frame: stretch ? 0 : 1 }
+    }
+    case 'scorpion':
+      return { pace: enemy.charging ? 2.4 : 1, lift: 0, frame: legs(enemy.charging ? 16 : 8) }
+    default:
+      return { pace: 1, lift: 0, frame: legs(10) }
+  }
 }
 
 // Where an enemy's hitbox is right now.
 function enemyBox(enemy, time) {
   const { w, h } = ENEMIES[enemy.kind]
-  if (enemy.kind === 'ufo') {
-    const middle = enemy.base + Math.sin(time * 3.6 + enemy.seed * 6) * 4
-    return { x: enemy.x, y: middle - h / 2, w, h }
-  }
-  const lift = enemy.kind === 'jelly' ? jellyHop(enemy, time).lift : 0
-  return { x: enemy.x, y: enemy.top - h - lift, w, h }
+  return { x: enemy.x, y: enemy.top - h - pose(enemy, time).lift, w, h }
 }
 
 // The next power-up: each new kind the first time it is allowed, then any of them at random.
@@ -363,39 +541,24 @@ function extend(game, upTo) {
     }
     if (!platform && x >= game.nextPower && w >= TILE * 5) {
       game.items.push({ kind: pickPower(game, x), x: x + w * 0.3, y: top - 66 })
-      game.nextPower = x + 1300 + Math.random() * 1200
+      game.nextPower = x + 900 + Math.random() * 700
     } else if (!platform && Math.random() < 0.35) {
       for (let i = -1; i <= 1; i += 1) game.stars.push({ x: x + w / 2 + i * 33 - STAR_SIZE / 2, y: top - 48 })
     }
 
-    // Enemies on the ground; further on, crystal crabs join them.
+    // Enemies crawl back and forth on the ground; the further the run, the more
+    // kinds turn up. A wide stretch further on can hold two, each pacing its own half.
     if (w >= TILE * 7 && Math.random() < 0.3 + level * 0.45) {
-      const kinds = ['jelly', 'alien']
-      if (x >= ENEMIES.crab.from) kinds.push('crab', 'crab')
-      const kind = kinds[Math.floor(Math.random() * kinds.length)]
-      const minX = x + TILE
-      const maxX = x + w - TILE - ENEMIES[kind].w
-      const speed = { jelly: 30 + level * 26, alien: 38 + level * 34, crab: 55 + level * 40 }[kind]
-      game.enemies.push({ kind, x: maxX, minX, maxX, top, dir: -1, speed, seed: Math.random(), dead: 0, fly: null })
-    }
-    // Flying saucers hover low, just over the walkers' heads and too low to run
-    // under, so the astronaut jumps over them or stomps them. From further on still.
-    if (x >= ENEMIES.ufo.from && w >= TILE * 6 && Math.random() < 0.2 + level * 0.3) {
-      const minX = x + TILE
-      const maxX = x + w - TILE - ENEMIES.ufo.w
-      game.enemies.push({
-        kind: 'ufo',
-        x: minX + (maxX - minX) * Math.random(),
-        minX,
-        maxX,
-        top,
-        base: top - 46,
-        dir: -1,
-        speed: 50 + level * 30,
-        seed: Math.random(),
-        dead: 0,
-        fly: null
-      })
+      const kinds = Object.keys(ENEMIES).filter((kind) => x >= ENEMIES[kind].from)
+      const count = w >= TILE * 11 && x >= 3000 && Math.random() < 0.25 + level * 0.35 ? 2 : 1
+      const lane = (w - 2 * TILE) / count
+      for (let i = 0; i < count; i += 1) {
+        const kind = kinds[Math.floor(Math.random() * kinds.length)]
+        const minX = x + TILE + lane * i
+        const maxX = Math.max(minX, minX + lane - ENEMIES[kind].w)
+        const speed = ENEMIES[kind].speed + level * ENEMIES[kind].faster
+        game.enemies.push({ kind, x: maxX, minX, maxX, top, dir: -1, speed, seed: Math.random(), dead: 0, fly: null, charging: false })
+      }
     }
 
     game.end = x + w
@@ -421,6 +584,13 @@ function createGame(width) {
     powers: Object.fromEntries(Object.keys(POWERS).map((kind) => [kind, 0])),
     floating: false,
     floatGrace: 0,
+    lavaWalk: false,
+    lavaGrace: 0,
+    scale: 1, // how big the astronaut is: up to GIANT_SCALE as a giant
+    giantStep: 0, // seconds until the giant's next thudding step
+    shots: [],
+    shotWait: 0, // seconds until the blaster fires again
+    shake: 0, // px the screen shakes by
     doubleWait: 0, // seconds until the double jump is ready again
     safe: 0,
     points: 0,
@@ -491,11 +661,42 @@ function knock(game, enemy, box) {
   popText(game, middle, box.y - 6, `+${kind.points}`, '#ffd23f')
 }
 
+// A giant treads an enemy flat, and the ground shakes.
+function crush(game, enemy, box) {
+  const kind = ENEMIES[enemy.kind]
+  const middle = box.x + box.w / 2
+  enemy.dead = 0.001
+  game.points += kind.points
+  game.shake = Math.max(game.shake, 6)
+  burst(game, middle, box.y + box.h - 4, 16, [kind.color, '#ffffff', '#d9734a'], 220, { gravity: 700 })
+  popText(game, middle, box.y - 6, `+${kind.points}`, POWERS.giant.color)
+}
+
+// Whether there is ground, not a pit, under this x.
+const overGround = (game, x) => game.grounds.some((ground) => x >= ground.x && x < ground.x + ground.w)
+
+// The astronaut's hitbox against enemies, stars and power-ups. A giant's grows
+// up and out from its feet; against the ground it stays the usual size.
+function heroBox(game) {
+  const { hero, scale } = game
+  const w = HERO_W * scale
+  const h = HERO_H * scale
+  return { x: hero.x + (HERO_W - w) / 2, y: hero.y + HERO_H - h, w, h }
+}
+
+// Where the ray gun is held: its top left, in front of the astronaut's chest,
+// and the screen px per art pixel it is drawn at (smaller than the items').
+const GUN_MUZZLE = [11, 2.5] // the end of the barrel, in the gun's art pixels
+function gunAt(game) {
+  const { hero, scale } = game
+  return { x: hero.x + HERO_W / 2 + 4 * scale, y: hero.y + HERO_H - (HERO_H * scale) / 2 - 4 * scale, px: 2 * scale }
+}
+
 // How far the astronaut's feet are above whatever is below them (Infinity over a pit).
 function heightAboveGround(game) {
   const { hero } = game
   const feet = hero.y + HERO_H
-  let below = Infinity
+  let below = game.lavaWalk && LAVA_Y >= feet - 1 ? LAVA_Y : Infinity
   const consider = (top, x, w) => {
     if (top >= feet - 1 && hero.x + HERO_W > x + 3 && hero.x < x + w - 3) below = Math.min(below, top)
   }
@@ -511,6 +712,11 @@ function step(game, dt, input, width) {
   for (const kind of Object.keys(powers)) powers[kind] = Math.max(0, powers[kind] - dt)
   game.safe = Math.max(0, game.safe - dt)
   game.doubleWait = Math.max(0, game.doubleWait - dt)
+  game.shake = Math.max(0, game.shake - dt * 30)
+  // Grow into a giant, and shrink back as the power runs out.
+  const wantScale = powers.giant > GIANT_GROW ? GIANT_SCALE : 1
+  const grow = ((GIANT_SCALE - 1) / GIANT_GROW) * dt
+  game.scale = Math.max(1, Math.min(GIANT_SCALE, game.scale + Math.max(-grow, Math.min(grow, wantScale - game.scale))))
 
   // Always running forward, up to a sprint.
   hero.vx += (RUN_SPEED - hero.vx) * Math.min(1, dt * 12)
@@ -528,12 +734,19 @@ function step(game, dt, input, width) {
   // going a little longer, until there is ground below.
   let floating = powers.jetpack > 0
   if (!floating && game.floatGrace > 0) {
-    const middle = hero.x + HERO_W / 2
-    const overGround = game.grounds.some((ground) => middle >= ground.x && middle < ground.x + ground.w)
-    game.floatGrace = overGround ? 0 : game.floatGrace - dt
+    game.floatGrace = overGround(game, hero.x + HERO_W / 2) ? 0 : game.floatGrace - dt
     floating = game.floatGrace > 0
   }
   game.floating = floating
+
+  // Lava boots make the lava solid underfoot. They also keep going a little
+  // longer when they run out over a pit, until there is ground below.
+  let lavaWalk = powers.boots > 0
+  if (!lavaWalk && game.lavaGrace > 0) {
+    game.lavaGrace = overGround(game, hero.x + HERO_W / 2) ? 0 : game.lavaGrace - dt
+    lavaWalk = game.lavaGrace > 0
+  }
+  game.lavaWalk = lavaWalk
 
   if (input.jump) {
     hero.buffer = JUMP_BUFFER
@@ -583,16 +796,20 @@ function step(game, dt, input, width) {
     }
     for (const platform of game.platforms) consider(platform.y, platform.x, platform.w)
     for (const ground of game.grounds) consider(ground.top, ground.x, ground.w)
+    if (lavaWalk) consider(LAVA_Y, hero.x - TILE, HERO_W + 2 * TILE)
     if (floor < Infinity) {
       hero.y = floor - HERO_H
       hero.vy = 0
       hero.onGround = true
       if (!wasOnGround && fallSpeed > 380) {
-        burst(game, hero.x + HERO_W / 2, floor - 2, 8, ['#d9734a', '#f0a26a'], 120, { gravity: 300, life: 0.4 })
+        const dust = floor === LAVA_Y ? ['#ffd23f', '#ff7a1a'] : ['#d9734a', '#f0a26a']
+        burst(game, hero.x + HERO_W / 2, floor - 2, 8 * game.scale, dust, 120 * game.scale, { gravity: 300, life: 0.4 })
+        if (powers.giant > 0) game.shake = Math.max(game.shake, 8)
       }
     }
   }
-  // Red dust kicked up by the sprint.
+  const onLava = hero.onGround && hero.y + HERO_H > LAVA_Y - 1
+  // Red dust kicked up by the sprint (sparks, running on lava).
   if (hero.onGround && Math.random() < dt * 14) {
     game.particles.push({
       x: hero.x + HERO_W / 2 - 8,
@@ -602,9 +819,22 @@ function step(game, dt, input, width) {
       gravity: 120,
       life: 1,
       span: 0.35,
-      color: '#d9734a',
+      color: onLava ? '#ffd23f' : '#d9734a',
       size: PX
     })
+  }
+  // The lava cools to a dark crust under each step of the boots.
+  if (onLava && Math.random() < dt * 30) {
+    game.particles.push({ x: hero.x + HERO_W / 2 - 6, y: LAVA_Y - 1, vx: 0, vy: 0, gravity: 0, life: 1, span: 1.1, color: '#3b1d14', size: 9 })
+  }
+  // A giant's steps shake the ground.
+  if (powers.giant > 0 && hero.onGround) {
+    game.giantStep -= dt
+    if (game.giantStep <= 0) {
+      game.giantStep = GIANT_STEP
+      game.shake = Math.max(game.shake, 4)
+      burst(game, hero.x + HERO_W / 2, hero.y + HERO_H - 2, 6, ['#d9734a', '#f0a26a'], 110, { gravity: 400, life: 0.35 })
+    }
   }
 
   if (hero.y + HERO_H > LAVA_Y + 6) {
@@ -619,9 +849,10 @@ function step(game, dt, input, width) {
   game.camX = Math.max(game.camX, hero.x - width * CAMERA_LEAD)
   // The camera rises when the astronaut jumps high (camY < 0 is up), quickly on
   // the way up and gently back down, and never lets its head leave the view.
-  const wantY = Math.min(0, hero.y - CAMERA_TOP)
+  const me = heroBox(game)
+  const wantY = Math.min(0, me.y - CAMERA_TOP)
   game.camY += (wantY - game.camY) * Math.min(1, dt * (wantY < game.camY ? 14 : 5))
-  game.camY = Math.min(0, game.camY, hero.y - 4)
+  game.camY = Math.min(0, game.camY, me.y - 4)
 
   for (const enemy of game.enemies) {
     if (enemy.fly) {
@@ -636,8 +867,13 @@ function step(game, dt, input, width) {
       continue
     }
     const kind = ENEMIES[enemy.kind]
-    const pace = enemy.kind === 'jelly' ? (jellyHop(enemy, game.time).phase < 0.45 ? 1.8 : 0.15) : 1
-    enemy.x += enemy.dir * enemy.speed * pace * dt
+    if (enemy.kind === 'scorpion') {
+      // A scorpion charges at the astronaut when it comes close on its level.
+      const gap = hero.x + HERO_W / 2 - (enemy.x + kind.w / 2)
+      enemy.charging = Math.abs(gap) < 170 && Math.abs(hero.y + HERO_H - enemy.top) < 50
+      if (enemy.charging) enemy.dir = gap < 0 ? -1 : 1
+    }
+    enemy.x += enemy.dir * enemy.speed * pose(enemy, game.time).pace * dt
     if (enemy.x < enemy.minX) {
       enemy.x = enemy.minX
       enemy.dir = 1
@@ -646,16 +882,17 @@ function step(game, dt, input, width) {
       enemy.dir = -1
     }
     const box = enemyBox(enemy, game.time)
-    if (!overlaps(hero.x, hero.y, HERO_W, HERO_H, box.x, box.y, box.w, box.h)) continue
+    if (!overlaps(me.x, me.y, me.w, me.h, box.x, box.y, box.w, box.h)) continue
     const middle = box.x + box.w / 2
-    if (kind.stomp && hero.vy > 0 && prevBottom <= box.y + 10) {
+    if (powers.giant > 0) {
+      crush(game, enemy, box)
+    } else if (kind.stomp && hero.vy > 0 && prevBottom <= box.y + 10) {
       hero.vy = -STOMP_BOUNCE
       game.points += kind.points
       burst(game, middle, box.y + box.h - 6, 10, [kind.color, '#ffffff'], 160, { gravity: 600 })
+      if (enemy.kind === 'squid') burst(game, middle, box.y + box.h - 6, 12, ['#2a1040', '#4a1f6b'], 140, { gravity: 200, life: 0.7, size: PX * 2 })
       popText(game, middle, box.y - 6, `+${kind.points}`, '#ffffff')
-      // A stomped saucer drops out of the sky; the others flatten.
-      if (enemy.kind === 'ufo') enemy.fly = { vx: 0, vy: 60, y: box.y + box.h, rot: 0, spin: 4 }
-      else enemy.dead = 0.001
+      enemy.dead = 0.001
     } else if (powers.burger > 0) {
       knock(game, enemy, box)
     } else if (game.safe > 0) {
@@ -668,10 +905,48 @@ function step(game, dt, input, width) {
     }
   }
 
+  // The blaster fires by itself, straight ahead; a shot knocks over whatever it
+  // hits, crystal crabs too, and stops at a wall.
+  if (powers.blaster > 0) {
+    game.shotWait -= dt
+    if (game.shotWait <= 0) {
+      game.shotWait = SHOT_EVERY
+      const gun = gunAt(game)
+      const y = gun.y + GUN_MUZZLE[1] * gun.px
+      const x = gun.x + GUN_MUZZLE[0] * gun.px
+      game.shots.push({ x: x - SHOT_W / 2, y, life: SHOT_LIFE })
+      burst(game, x, y, 4, [POWERS.blaster.color, '#ffffff'], 90, { gravity: 0, life: 0.18 })
+    }
+  } else {
+    game.shotWait = 0
+  }
+  for (const shot of game.shots) {
+    shot.x += SHOT_SPEED * dt
+    shot.life -= dt
+    const tip = shot.x + SHOT_W
+    const blocked =
+      game.grounds.some((ground) => shot.y > ground.top && tip > ground.x && shot.x < ground.x + ground.w) ||
+      game.platforms.some((platform) => shot.y > platform.y && shot.y < platform.y + 12 && tip > platform.x && shot.x < platform.x + platform.w)
+    if (blocked) {
+      shot.life = 0
+      burst(game, tip, shot.y, 5, [POWERS.blaster.color, '#ffd6fb'], 120, { gravity: 200, life: 0.25 })
+      continue
+    }
+    for (const enemy of game.enemies) {
+      if (enemy.fly || enemy.dead) continue
+      const box = enemyBox(enemy, game.time)
+      if (!overlaps(shot.x, shot.y - 3, SHOT_W, 6, box.x, box.y, box.w, box.h)) continue
+      knock(game, enemy, box)
+      shot.life = 0
+      break
+    }
+  }
+  game.shots = game.shots.filter((shot) => shot.life > 0)
+
   // The magnet pulls nearby stars in.
   if (powers.magnet > 0) {
-    const hx = hero.x + HERO_W / 2
-    const hy = hero.y + HERO_H / 2
+    const hx = me.x + me.w / 2
+    const hy = me.y + me.h / 2
     for (const star of game.stars) {
       const dx = hx - (star.x + STAR_SIZE / 2)
       const dy = hy - (star.y + STAR_SIZE / 2)
@@ -685,7 +960,7 @@ function step(game, dt, input, width) {
 
   const behind = game.camX - 200
   game.stars = game.stars.filter((star) => {
-    const taken = overlaps(hero.x, hero.y, HERO_W, HERO_H, star.x, star.y, STAR_SIZE, STAR_SIZE)
+    const taken = overlaps(me.x, me.y, me.w, me.h, star.x, star.y, STAR_SIZE, STAR_SIZE)
     if (taken) {
       game.points += STAR_POINTS
       burst(game, star.x + STAR_SIZE / 2, star.y + STAR_SIZE / 2, 10, ['#ffd23f', '#fffbe6'], 180, { gravity: 200, life: 0.45 })
@@ -695,11 +970,12 @@ function step(game, dt, input, width) {
   })
   game.items = game.items.filter((item) => {
     const [w, h] = itemSize(item.kind)
-    const taken = overlaps(hero.x, hero.y, HERO_W, HERO_H, item.x, item.y, w, h)
+    const taken = overlaps(me.x, me.y, me.w, me.h, item.x, item.y, w, h)
     if (taken) {
       const power = POWERS[item.kind]
       powers[item.kind] = power.time
       if (item.kind === 'jetpack') game.floatGrace = FLOAT_GRACE
+      if (item.kind === 'boots') game.lavaGrace = LAVA_GRACE
       burst(game, item.x + w / 2, item.y + h / 2, 24, [power.color, '#ffffff', '#ff006e', '#06d6a0', '#3a86ff'], 300, { gravity: 300, life: 0.7 })
       popText(game, item.x + w / 2, item.y - 6, power.label, '#ffffff')
     }
@@ -709,8 +985,8 @@ function step(game, dt, input, width) {
   // Sparkles trail behind the astronaut while smashing.
   if (powers.burger > 0 && Math.random() < dt * 40) {
     game.particles.push({
-      x: hero.x + Math.random() * HERO_W,
-      y: hero.y + Math.random() * HERO_H,
+      x: me.x + Math.random() * me.w,
+      y: me.y + Math.random() * me.h,
       vx: -hero.vx * 0.2,
       vy: -20 - Math.random() * 40,
       gravity: 0,
@@ -764,42 +1040,55 @@ function step(game, dt, input, width) {
   return null
 }
 
-function drawSprite(ctx, sprite, x, y) {
-  ctx.drawImage(sprite, Math.round(x), Math.round(y), sprite.width * PX, sprite.height * PX)
+// flip draws it mirrored, facing the other way.
+function drawSprite(ctx, sprite, x, y, flip = false) {
+  const w = sprite.width * PX
+  const h = sprite.height * PX
+  if (!flip) {
+    ctx.drawImage(sprite, Math.round(x), Math.round(y), w, h)
+    return
+  }
+  ctx.save()
+  ctx.translate(Math.round(x) + w, Math.round(y))
+  ctx.scale(-1, 1)
+  ctx.drawImage(sprite, 0, 0, w, h)
+  ctx.restore()
 }
 
-// Draws one frame of a sheet with the character's feet at feetY. squash < 1
-// flattens it onto the ground.
-function drawFrame(ctx, sheet, row, frame, x, feetY, feet, squash = 1) {
+// Draws one frame of the astronaut's sheet, centred on cx with its feet at
+// feetY, scale times its usual size.
+function drawHero(ctx, sheet, row, frame, cx, feetY, scale) {
+  const size = Math.round(FRAME * scale)
   ctx.drawImage(
     sheet,
     frame * FRAME,
     row * FRAME,
     FRAME,
     FRAME,
-    Math.round(x),
-    Math.round(feetY - feet * squash),
-    FRAME,
-    Math.round(FRAME * squash)
+    Math.round(cx - FRAME_MID * scale),
+    Math.round(feetY - ASTRONAUT_FEET * scale),
+    size,
+    size
   )
 }
 
 // Lays a pale blue copy over a drawn sprite, to show it can be knocked over.
-function drawScared(ctx, overlay, x, y) {
+function drawScared(ctx, overlay, x, y, flip) {
   ctx.globalAlpha = 0.6
-  drawSprite(ctx, overlay, x, y)
+  drawSprite(ctx, overlay, x, y, flip)
   ctx.globalAlpha = 1
 }
 
 function drawEnemy(ctx, enemy, sprites, cam, time, scared) {
   const { w, h } = ENEMIES[enemy.kind]
   const left = enemy.x - cam
+  const crawler = sprites.crawlers[enemy.kind]
 
   if (enemy.fly) {
     ctx.save()
     ctx.translate(Math.round(left + w / 2), Math.round(enemy.fly.y - h / 2))
     ctx.rotate(enemy.fly.rot)
-    const sprite = { jelly: sprites.jelly.stand, alien: sprites.alien.walk[0], ufo: sprites.ufo[0], crab: sprites.crab[0] }[enemy.kind]
+    const sprite = crawler ? crawler[0] : enemy.kind === 'jelly' ? sprites.jelly.stand : sprites.alien.walk[0]
     const sw = sprite.width * PX
     const sh = sprite.height * PX
     ctx.drawImage(sprite, -sw / 2, -sh / 2, sw, sh)
@@ -810,40 +1099,38 @@ function drawEnemy(ctx, enemy, sprites, cam, time, scared) {
   if (enemy.dead) {
     ctx.globalAlpha = Math.max(0, 1 - enemy.dead / 0.4)
     if (enemy.kind === 'jelly') drawSprite(ctx, sprites.jelly.flat, left, enemy.top - h)
-    else {
+    else if (enemy.kind === 'alien') {
       const flat = sprites.alien.flat
       drawSprite(ctx, flat, left + w / 2 - (flat.width * PX) / 2, enemy.top - flat.height * PX)
+    } else {
+      // squashed flat onto the ground
+      const sprite = crawler[0]
+      const sw = sprite.width * PX
+      const sh = Math.round(sprite.height * PX * 0.35)
+      ctx.drawImage(sprite, Math.round(left + w / 2 - sw / 2), Math.round(enemy.top - sh), sw, sh)
     }
     ctx.globalAlpha = 1
     return
   }
 
+  const { frame, lift } = pose(enemy, time)
   if (enemy.kind === 'jelly') {
-    const { phase, lift } = jellyHop(enemy, time)
     const set = scared ? sprites.jellyScared : sprites.jelly
-    drawSprite(ctx, phase >= 0.45 && phase < 0.62 ? set.squash : set.stand, left, enemy.top - h - lift)
+    drawSprite(ctx, frame ? set.squash : set.stand, left, enemy.top - h - lift)
     return
   }
-  if (enemy.kind === 'ufo') {
-    const box = enemyBox(enemy, time)
-    const x = left - PX
-    const y = box.y - PX * 2
-    drawSprite(ctx, sprites.ufo[Math.floor(time * 6) % 2], x, y)
-    if (scared) drawScared(ctx, sprites.ufoScared, x, y)
+  if (enemy.kind === 'alien') {
+    const sprite = (scared ? sprites.alienScared : sprites.alien).walk[frame]
+    drawSprite(ctx, sprite, left + w / 2 - (sprite.width * PX) / 2, enemy.top - sprite.height * PX)
     return
   }
-  if (enemy.kind === 'crab') {
-    const frame = Math.floor(time * 10 + enemy.seed * 10) % 2
-    const x = left - PX
-    const y = enemy.top - sprites.crab[0].height * PX
-    drawSprite(ctx, sprites.crab[frame], x, y)
-    if (scared) drawScared(ctx, sprites.crabScared[frame], x, y)
-    return
-  }
-  // The alien waddles faster the quicker it walks.
-  const frame = Math.floor(time * (4 + enemy.speed / 12) + enemy.seed * 10) % 2
-  const sprite = (scared ? sprites.alienScared : sprites.alien).walk[frame]
-  drawSprite(ctx, sprite, left + w / 2 - (sprite.width * PX) / 2, enemy.top - sprite.height * PX)
+  // The crawlers face left, and turn around to walk right.
+  const sprite = crawler[frame]
+  const x = left + w / 2 - (sprite.width * PX) / 2
+  const y = enemy.top - sprite.height * PX - lift
+  const flip = enemy.dir > 0
+  drawSprite(ctx, sprite, x, y, flip)
+  if (scared) drawScared(ctx, sprites.crawlersScared[enemy.kind][frame], x, y, flip)
 }
 
 // A timed power-up shows steadily, then blinks as it is about to run out.
@@ -857,9 +1144,12 @@ function draw(ctx, game, sprites, width, dpr) {
   const camY = Math.round(game.camY)
   const { time, hero, powers } = game
   drawMarsSky(ctx, { width, height: HEIGHT, cam, camY, time })
-  // Everything in the world moves with the camera; the badge in the corner does not.
+  // Everything in the world moves with the camera, and shakes under a giant's
+  // feet; the badge in the corner does not.
+  const shakeX = game.shake > 0 ? Math.round((Math.random() - 0.5) * game.shake) : 0
+  const shakeY = game.shake > 0 ? Math.round((Math.random() - 0.5) * game.shake) : 0
   ctx.save()
-  ctx.translate(0, -camY)
+  ctx.translate(shakeX, shakeY - camY)
   drawLava(ctx, { width, height: HEIGHT, surface: LAVA_Y, cam, time })
 
   for (const ground of game.grounds) {
@@ -916,9 +1206,9 @@ function draw(ctx, game, sprites, width, dpr) {
     drawSprite(ctx, sprites.items[item.kind], x, y)
   }
 
-  // Enemies look scared while the astronaut is smashing.
+  // Enemies look scared while the astronaut is smashing, or a giant.
   const smashing = powers.burger > 0
-  const scared = showing(powers.burger, time)
+  const scared = showing(Math.max(powers.burger, powers.giant), time)
   for (const enemy of game.enemies) {
     if (enemy.x - cam > width + 40 || enemy.x - cam < -60) continue
     drawEnemy(ctx, enemy, sprites, cam, time, scared)
@@ -929,6 +1219,20 @@ function draw(ctx, game, sprites, width, dpr) {
     ctx.globalAlpha = Math.max(0, Math.min(1, p.life * 1.5))
     ctx.fillStyle = p.color
     ctx.fillRect(Math.round(p.x - cam), Math.round(p.y), p.size, p.size)
+  }
+  ctx.globalAlpha = 1
+
+  // Blaster shots: hot pink bolts with a white-hot core.
+  for (const shot of game.shots) {
+    const x = Math.round(shot.x - cam)
+    const y = Math.round(shot.y)
+    ctx.globalAlpha = Math.min(1, shot.life / 0.15)
+    ctx.fillStyle = `rgba(${POWERS.blaster.glow},0.35)`
+    ctx.fillRect(x - 9, y - 3, SHOT_W + 9, 6)
+    ctx.fillStyle = POWERS.blaster.color
+    ctx.fillRect(x, y - 2, SHOT_W, 4)
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(x + 4, y - 1, SHOT_W - 5, 2)
   }
   ctx.globalAlpha = 1
 
@@ -949,31 +1253,47 @@ function draw(ctx, game, sprites, width, dpr) {
       frame = Math.floor(time * anim.fps) % anim.frames
     }
     const row = hero.facing < 0 ? anim.left : anim.right
-    const x = hero.x + HERO_W / 2 - FRAME_MID - cam
+    const { scale } = game
     const feet = hero.y + HERO_H
     const cx = hero.x + HERO_W / 2 - cam
-    const cy = hero.y + HERO_H / 2
+    const cy = feet - (HERO_H * scale) / 2
     const hue = Math.floor(time * 400) % 360
     if (smashing) {
-      const aura = ctx.createRadialGradient(cx, cy, 4, cx, cy, 42)
+      const r = 42 * scale
+      const aura = ctx.createRadialGradient(cx, cy, 4, cx, cy, r)
       aura.addColorStop(0, `hsla(${hue},100%,70%,0.55)`)
       aura.addColorStop(1, `hsla(${hue},100%,60%,0)`)
       ctx.fillStyle = aura
-      ctx.fillRect(cx - 42, cy - 42, 84, 84)
+      ctx.fillRect(cx - r, cy - r, r * 2, r * 2)
+    }
+    if (game.lavaWalk) {
+      // the lava boots glow with the heat
+      const r = 20 * scale
+      const heat = ctx.createRadialGradient(cx, feet - 3, 2, cx, feet - 3, r)
+      heat.addColorStop(0, `rgba(${POWERS.boots.glow},${0.55 + 0.15 * Math.sin(time * 9)})`)
+      heat.addColorStop(1, `rgba(${POWERS.boots.glow},0)`)
+      ctx.fillStyle = heat
+      ctx.fillRect(cx - r, feet - 3 - r, r * 2, r * 2)
     }
     if (game.floating) {
       // the jetpack's flame
       const flicker = Math.floor(time * 20) % 2
       ctx.fillStyle = '#ff7a1a'
-      ctx.fillRect(Math.round(cx - 12), Math.round(feet - 12), 6, 9 + flicker * 3)
+      ctx.fillRect(Math.round(cx - 12 * scale), Math.round(feet - 12 * scale), Math.round(6 * scale), Math.round((9 + flicker * 3) * scale))
       ctx.fillStyle = '#ffd23f'
-      ctx.fillRect(Math.round(cx - 12), Math.round(feet - 12), 6, 3 + flicker * 3)
+      ctx.fillRect(Math.round(cx - 12 * scale), Math.round(feet - 12 * scale), Math.round(6 * scale), Math.round((3 + flicker * 3) * scale))
     }
-    drawFrame(ctx, sprites.astronaut, row, frame, x, feet, ASTRONAUT_FEET)
-    if (scared && sprites.astronautGlow) {
+    drawHero(ctx, sprites.astronaut, row, frame, cx, feet, scale)
+    if (showing(powers.burger, time) && sprites.astronautGlow) {
       ctx.globalAlpha = 0.3 + 0.25 * Math.sin(time * 30)
-      drawFrame(ctx, sprites.astronautGlow, row, frame, x, feet, ASTRONAUT_FEET)
+      drawHero(ctx, sprites.astronautGlow, row, frame, cx, feet, scale)
       ctx.globalAlpha = 1
+    }
+    if (showing(powers.blaster, time)) {
+      // the ray gun, held out in front
+      const gun = gunAt(game)
+      const gunSprite = sprites.items.blaster
+      ctx.drawImage(gunSprite, Math.round(gun.x - cam), Math.round(gun.y), Math.round(gunSprite.width * gun.px), Math.round(gunSprite.height * gun.px))
     }
     if (showing(powers.magnet, time)) {
       // a ring of sparks circling the astronaut
@@ -981,20 +1301,20 @@ function draw(ctx, game, sprites, width, dpr) {
         const a = time * 4 + (i * Math.PI) / 4
         ctx.fillStyle = i % 2 ? '#ffffff' : '#ff4d6d'
         ctx.globalAlpha = 0.75
-        ctx.fillRect(Math.round(cx + Math.cos(a) * 34 - 1), Math.round(cy + Math.sin(a) * 34 - 1), PX, PX)
+        ctx.fillRect(Math.round(cx + Math.cos(a) * 34 * scale - 1), Math.round(cy + Math.sin(a) * 34 * scale - 1), PX, PX)
       }
       ctx.globalAlpha = 1
     }
     if (showing(powers.shield, time)) {
       ctx.beginPath()
-      ctx.arc(cx, cy, 31, 0, Math.PI * 2)
+      ctx.arc(cx, cy, 31 * scale, 0, Math.PI * 2)
       ctx.fillStyle = 'rgba(62,240,255,0.12)'
       ctx.fill()
       ctx.lineWidth = 2
       ctx.strokeStyle = `rgba(62,240,255,${0.65 + 0.2 * Math.sin(time * 5)})`
       ctx.stroke()
       ctx.beginPath()
-      ctx.arc(cx, cy, 25, Math.PI * 1.1, Math.PI * 1.45)
+      ctx.arc(cx, cy, 25 * scale, Math.PI * 1.1, Math.PI * 1.45)
       ctx.strokeStyle = 'rgba(255,255,255,0.7)'
       ctx.stroke()
     }
@@ -1002,7 +1322,7 @@ function draw(ctx, game, sprites, width, dpr) {
     // How long each power-up has left, stacked over the astronaut's head.
     const barW = 30
     const bx = Math.round(cx - barW / 2)
-    let by = Math.round(hero.y - 14)
+    let by = Math.round(feet - HERO_H * scale - 14)
     for (const kind of Object.keys(POWERS)) {
       if (powers[kind] <= 0) continue
       ctx.fillStyle = 'rgba(0,0,0,0.6)'
@@ -1045,6 +1365,29 @@ function draw(ctx, game, sprites, width, dpr) {
   ctx.fillRect(iconX, iconY + 24, Math.round(18 * (1 - game.doubleWait / DOUBLE_JUMP_WAIT)), 3)
 }
 
+// Everything but the astronaut, which comes from its sheet, is drawn from code.
+function makeSprites() {
+  const crawlers = Object.fromEntries(
+    Object.entries(CRAWLERS).map(([kind, { frames, colors }]) => [kind, frames.map((rows) => makeSprite(rows, colors))])
+  )
+  return {
+    star: makeSprite(STAR, STAR_COLORS),
+    doubleReady: makeSprite(DOUBLE_ICON, DOUBLE_READY),
+    doubleWait: makeSprite(DOUBLE_ICON, DOUBLE_WAIT),
+    items: Object.fromEntries(Object.keys(ITEM_ART).map((kind) => [kind, makeSprite(ITEM_ART[kind], ITEM_COLORS[kind])])),
+    jelly: makeJelly(JELLY_COLORS),
+    jellyScared: makeJelly(SCARED_COLORS),
+    alien: makeAlien(ALIEN_COLORS),
+    alienScared: makeAlien(ALIEN_SCARED),
+    crawlers,
+    crawlersScared: Object.fromEntries(
+      Object.entries(crawlers).map(([kind, frames]) => [kind, frames.map((sprite) => silhouette(sprite, '#8fd8ff'))])
+    ),
+    astronaut: null,
+    astronautGlow: null
+  }
+}
+
 function AstroHop({ tabs }) {
   const [started, setStarted] = useState(false)
   const [gameOver, setGameOver] = useState(false)
@@ -1083,6 +1426,7 @@ function AstroHop({ tabs }) {
       const game = gameRef.current
       if (!game) return
       game.time += dt
+      game.shake = Math.max(0, game.shake - dt * 30)
       stepParticles(game, dt)
       render()
       if (left > 0) effectsRef.current = requestAnimationFrame(tick)
@@ -1091,25 +1435,7 @@ function AstroHop({ tabs }) {
   }, [render])
 
   useEffect(() => {
-    // Everything but the astronaut is drawn from code.
-    const crab = [makeSprite(CRAB, CRAB_COLORS), makeSprite(CRAB_STEP, CRAB_COLORS)]
-    const ufo = [makeSprite(UFO, UFO_COLORS), makeSprite(UFO, UFO_BLINK)]
-    const sprites = {
-      star: makeSprite(STAR, STAR_COLORS),
-      doubleReady: makeSprite(DOUBLE_ICON, DOUBLE_READY),
-      doubleWait: makeSprite(DOUBLE_ICON, DOUBLE_WAIT),
-      items: Object.fromEntries(Object.keys(ITEM_ART).map((kind) => [kind, makeSprite(ITEM_ART[kind], ITEM_COLORS[kind])])),
-      jelly: makeJelly(JELLY_COLORS),
-      jellyScared: makeJelly(SCARED_COLORS),
-      alien: makeAlien(ALIEN_COLORS),
-      alienScared: makeAlien(ALIEN_SCARED),
-      ufo,
-      ufoScared: silhouette(ufo[0], '#8fd8ff'),
-      crab,
-      crabScared: crab.map((sprite) => silhouette(sprite, '#8fd8ff')),
-      astronaut: null,
-      astronautGlow: null
-    }
+    const sprites = makeSprites()
     spritesRef.current = sprites
     const image = new Image()
     image.onload = () => {
@@ -1269,7 +1595,7 @@ function AstroHop({ tabs }) {
               <span className="md:hidden">{gameOver ? 'Tap to play again' : 'Tap to jump'}</span>
               {!gameOver && (
                 <span className="text-xs text-white/70">
-                  Jump again in mid-air to double jump, once every 3 seconds. Grab power-ups to smash, pull in stars, float and shield yourself.
+                  Jump again in mid-air to double jump, once every 2 seconds. Grab power-ups to smash, grow into a giant, fire a blaster, pull in stars, walk on lava, float and shield yourself.
                 </span>
               )}
             </div>
