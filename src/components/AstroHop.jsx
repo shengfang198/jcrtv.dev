@@ -251,6 +251,9 @@ function readHighScore() {
   }
 }
 
+// Scores show as four digits, arcade style, so the line never changes width.
+const fourDigits = (score) => String(score).padStart(4, '0')
+
 function writeHighScore(score) {
   try {
     window.localStorage.setItem(HIGH_SCORE_KEY, String(score))
@@ -1236,10 +1239,11 @@ function AstroHop({ tabs }) {
 
   return (
     <>
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      {/* On phones the score gets its own line, so it stays put as it grows. */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
         {tabs}
-        <p className="text-xs font-medium tracking-wide text-white/70">
-          Score {score} / Best {highScore}
+        <p className="whitespace-nowrap text-xs font-medium tracking-wide tabular-nums text-white/70">
+          Score {fourDigits(score)} / Best {fourDigits(highScore)}
         </p>
       </div>
       <div
