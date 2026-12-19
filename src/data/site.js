@@ -21,6 +21,12 @@ export const services = [
 
 export const projectCards = [
   {
+    id: 'craftbee',
+    title: 'Craftbee',
+    description: 'Cabinets / 3D / Quotes',
+    image: '/projects/craftbee/card.webp'
+  },
+  {
     id: 'ecommerce',
     title: 'Shopify Store',
     description: 'Shopify 2.0 / Liquid',

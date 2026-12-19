@@ -19,6 +19,8 @@ const gamedevImage = '/projects/action-rpg/cover.webp'
 const saasImage = '/projects/virtual-editor/cover.webp'
 const bridgehubImage = '/projects/bridgehub/cover.webp'
 const terraImage = '/projects/terra/cover.webp'
+const craftbeeImage = '/projects/craftbee/cover.webp'
+const craftbeeEditorImage = '/projects/craftbee/editor.webp'
 const graphicArtist1 = '/projects/graphic-design/untitled.webp'
 const graphicArtist2 = '/projects/graphic-design/design-02.webp'
 const graphicArtist5 = '/projects/graphic-design/mindsole.webp'
@@ -31,6 +33,81 @@ const graphicMockup = '/projects/graphic-design/mockup.webp'
 
 // Project Data
 const projectsData = {
+  'craftbee': {
+    id: 'craftbee',
+    title: 'Craftbee',
+    description: 'A browser app that designs modular kitchens, wardrobes, and furniture, then prices them and makes the cut list.',
+    category: 'Modular Cabinetry · 3D Design · Quoting · Cut Lists',
+    color: 'bg-purple-500/20',
+    badgeColor: 'bg-fuchsia-500/20 text-fuchsia-300',
+    client: 'Self-Initiated',
+    duration: 'Live Project',
+    tech: ['SolidJS', 'TypeScript', 'Three.js', 'C++', 'WebAssembly', 'Rust', 'Axum', 'PostgreSQL', 'Supabase'],
+    icon: <svg className="w-5 h-5 text-fuchsia-300" viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="3" width="18" height="15" rx="1" strokeWidth={1.5}></rect><path strokeLinecap="round" strokeWidth={1.5} d="M12 3v15M5 21h14M10 9v2M14 9v2"></path></svg>,
+    caseStudy: [
+      {
+        title: 'Overview',
+        content: 'Craftbee designs modular cabinets and furniture in the browser: kitchens, wardrobes, walk-in closets, living rooms, and the rest of the house. A design goes through four steps: Room, Layout, Design, and Quote. The 3D model, drawings, quote, and cut list all come from the same design. It is made for cabinet makers, interior designers, showrooms, and contractors who design for a client, then price and build the job.'
+      },
+      {
+        title: 'Room and Layout',
+        content: 'The room is set up first, then the runs of cabinets.',
+        bullets: [
+          'Room size, doors, windows, columns, sloped ceilings, and slanted walls',
+          'Water, drain, power, and gas points that the design builds around',
+          'Ready-made layouts per wall: L, U, peninsula, galley, and island, or runs drawn by hand',
+          'Appliances added by name, each with standard sizes, Auto, or a custom size'
+        ]
+      },
+      {
+        title: 'Design',
+        content: 'New design places every cabinet, panel, and filler from the floor plan. Each New design gives a different arrangement, and designs can be kept to compare.',
+        bullets: [
+          'Base, wall, and tall units, corner cabinets, oven towers, and fridge talls',
+          'Gola, J-pull, and bar handles, cover panels, fillers, plinths, worktops, and upstands',
+          'Wall cabinets under a sloped ceiling are cut to the slope',
+          'Sockets keep clear of the sink, the cooktop, windows, and tall units',
+          'Colour templates and accent cabinets, with the carcass, doors, and panels coloured separately',
+          'Move, copy, rotate, flip, push and pull, measure, and type exact sizes by hand',
+          'Present mode shows the 3D view full screen to a client on a tablet or phone'
+        ]
+      },
+      {
+        title: 'Quote and Workshop',
+        content: 'The quote is priced from the user\'s own price list, in their own currency.',
+        bullets: [
+          'Quote PDF with lines that can be left out, and the total of the lines kept',
+          'Cut list and sheet layouts on 2440 × 1220 boards, from 18 mm boards with 9 mm backs',
+          'Drawings and 3D files from the same design',
+          'Projects can be shared with viewers or editors, and a share link opens a read-only view with no account',
+          'A SketchUp extension moves designs between SketchUp and Craftbee in both directions'
+        ]
+      },
+      {
+        title: 'Tech Stack',
+        content: 'The editor is a static site. Its API calls are forwarded to the Rust API, so the app and the API share one address.',
+        bullets: [
+          'Frontend: SolidJS, TypeScript, and Vite',
+          '3D: Three.js on WebGL2',
+          'Geometry: a C++ engine compiled to WebAssembly, with a multithreaded build when the page allows it',
+          'API: Rust, with Axum and SQLx',
+          'Database: PostgreSQL on Supabase, with row level security',
+          'Auth: Google sign-in, plus email and password accounts',
+          'Files: S3-compatible storage such as Cloudflare R2',
+          'Deploy: Render, as a static site and a web service'
+        ]
+      }
+    ],
+    results: [
+      'One design carries a room from an empty plan to a priced quote',
+      'Generated kitchens, closets, and living rooms that can still be edited by hand',
+      'Quote PDF, drawings, and a cut list for the workshop from the same model',
+      'Live at craftbee-web.onrender.com'
+    ],
+    samples: [craftbeeImage, craftbeeEditorImage],
+    liveUrl: 'https://craftbee-web.onrender.com/',
+    githubUrl: null
+  },
   'ecommerce': {
     id: 'ecommerce',
     title: 'Shopify E-commerce Store',
@@ -712,6 +789,7 @@ const projectsData = {
 };
 
 export const projectOrder = [
+  'craftbee',
   'ecommerce',
   'ai-agent-automation',
   'saas-platform',
