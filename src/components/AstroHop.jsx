@@ -251,6 +251,9 @@ function readHighScore() {
   }
 }
 
+// Scores show as four digits, arcade style, so the line never changes width.
+const fourDigits = (score) => String(score).padStart(4, '0')
+
 function writeHighScore(score) {
   try {
     window.localStorage.setItem(HIGH_SCORE_KEY, String(score))
@@ -308,7 +311,7 @@ function jellyHop(enemy, time) {
 function enemyBox(enemy, time) {
   const { w, h } = ENEMIES[enemy.kind]
   if (enemy.kind === 'ufo') {
-    const middle = enemy.base + Math.sin(time * 3.6 + enemy.seed * 6) * 15
+    const middle = enemy.base + Math.sin(time * 3.6 + enemy.seed * 6) * 4
     return { x: enemy.x, y: middle - h / 2, w, h }
   }
   const lift = enemy.kind === 'jelly' ? jellyHop(enemy, time).lift : 0
@@ -375,7 +378,8 @@ function extend(game, upTo) {
       const speed = { jelly: 30 + level * 26, alien: 38 + level * 34, crab: 55 + level * 40 }[kind]
       game.enemies.push({ kind, x: maxX, minX, maxX, top, dir: -1, speed, seed: Math.random(), dead: 0, fly: null })
     }
-    // Flying saucers patrol the air above the ground, from further on still.
+    // Flying saucers hover low, just over the walkers' heads and too low to run
+    // under, so the astronaut jumps over them or stomps them. From further on still.
     if (x >= ENEMIES.ufo.from && w >= TILE * 6 && Math.random() < 0.2 + level * 0.3) {
       const minX = x + TILE
       const maxX = x + w - TILE - ENEMIES.ufo.w
@@ -385,7 +389,7 @@ function extend(game, upTo) {
         minX,
         maxX,
         top,
-        base: top - 77,
+        base: top - 46,
         dir: -1,
         speed: 50 + level * 30,
         seed: Math.random(),
@@ -1235,10 +1239,11 @@ function AstroHop({ tabs }) {
 
   return (
     <>
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      {/* On phones the score gets its own line, so it stays put as it grows. */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
         {tabs}
-        <p className="text-xs font-medium tracking-wide text-white/70">
-          Score {score} / Best {highScore}
+        <p className="whitespace-nowrap text-xs font-medium tracking-wide tabular-nums text-white/70">
+          Score {fourDigits(score)} / Best {fourDigits(highScore)}
         </p>
       </div>
       <div
