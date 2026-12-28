@@ -102,10 +102,10 @@ const projectsData = {
       'One design carries a room from an empty plan to a priced quote',
       'Generated kitchens, closets, and living rooms that can still be edited by hand',
       'Quote PDF, drawings, and a cut list for the workshop from the same model',
-      'Live at craftbee-web.onrender.com'
+      'Live at craftbee.design'
     ],
     samples: [craftbeeImage, craftbeeEditorImage],
-    liveUrl: 'https://craftbee-web.onrender.com/',
+    liveUrl: 'https://craftbee.design/',
     githubUrl: null
   },
   'ecommerce': {
