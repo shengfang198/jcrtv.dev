@@ -4,7 +4,7 @@ export const profile = {
   cv: '/site/resume.pdf',
   linkedin: 'https://www.linkedin.com/in/corales-edgar-jr-506324247/',
   github: 'https://github.com/shengfang198',
-  bio: "I design and build websites, online stores, and custom tools that help your business get more customers and spend less time on manual work. With 5+ years of experience, I can take you from a rough idea to a finished launch. Tell me what you need, and I'll help you figure out the best way to build it."
+  bio: "Your business can get more customers and spend less time on manual work. I design and build the online stores, custom tools, and websites that make it happen. With 5+ years of experience, I can take you from a rough idea to a finished launch. Tell me what you need, and I'll help you figure out the best way to build it."
 }
 
 export const spotifyPlaylistId = '6jGusHWDQZ9Wurl5MFcnFn'
