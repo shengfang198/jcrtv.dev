@@ -4,7 +4,7 @@ export const profile = {
   cv: '/site/resume.pdf',
   linkedin: 'https://www.linkedin.com/in/corales-edgar-jr-506324247/',
   github: 'https://github.com/shengfang198',
-  bio: "I'm a designer and full-stack developer with 5+ years of experience, focused on building business-driven digital products that combine intuitive user experiences, scalable systems, and clean, efficient code. I help startups and established businesses turn ideas into practical, high-quality solutions that improve workflows, enhance customer experiences, and support business growth."
+  bio: "I design and build websites, online stores, and custom tools that help your business get more customers and spend less time on manual work. With 5+ years of experience, I can take you from a rough idea to a finished launch. Tell me what you need, and I'll help you figure out the best way to build it."
 }
 
 export const spotifyPlaylistId = '6jGusHWDQZ9Wurl5MFcnFn'
