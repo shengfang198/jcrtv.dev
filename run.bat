@@ -19,8 +19,10 @@ if not errorlevel 1 (
   exit /b 1
 )
 
-if not exist "node_modules\" (
-  echo Installing packages...
+rem Install when packages are missing or do not match package.json, such as after a pull.
+call npm ls --depth=0 >nul 2>&1
+if errorlevel 1 (
+  echo Installing or updating packages...
   call npm install
   if errorlevel 1 (
     echo npm install failed.
