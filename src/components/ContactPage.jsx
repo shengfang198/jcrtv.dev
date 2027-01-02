@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import CopyEmail from './CopyEmail.jsx'
 
+// The live site is static, so the form goes straight to Formspree.
+const FORMSPREE_ENDPOINT = 'https://formspree.io/f/myzrvera'
+
 function ContactPage() {
   const [email, setEmail] = useState('')
   const [status, setStatus] = useState('idle')
@@ -18,15 +21,18 @@ function ContactPage() {
     setStatus('sending')
     setMessage('')
     try {
-      const response = await fetch('/api/contact', {
+      const response = await fetch(FORMSPREE_ENDPOINT, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: value })
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          email: value,
+          message: `New contact request from ${value}`,
+          _subject: 'New Contact Form Submission'
+        })
       })
-      const data = await response.json().catch(() => ({}))
       if (!response.ok) {
         setStatus('error')
-        setMessage(data.error || 'Could not send your message. Try again.')
+        setMessage('Could not send your message. Try again.')
         return
       }
       setStatus('success')
